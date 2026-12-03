@@ -1,19 +1,3 @@
-def withAws(Closure body) {
-    withCredentials([
-        string(credentialsId: 'aws-access-key-id',     variable: 'AWS_ACCESS_KEY_ID'),
-        string(credentialsId: 'aws-secret-access-key', variable: 'AWS_SECRET_ACCESS_KEY'),
-        string(credentialsId: 'aws-session-token',     variable: 'AWS_SESSION_TOKEN')
-    ]) {
-        withEnv([
-            'AWS_DEFAULT_REGION=us-west-2',
-            'PATH+TOOLS=C:\\Tools',
-            'PATH+AWSCLI=C:\\Program Files\\Amazon\\AWSCLIV2'
-        ]) {
-            body()
-        }
-    }
-}
-
 pipeline {
     agent any
 
@@ -22,13 +6,20 @@ pipeline {
         jdk 'JDK21'
     }
 
-    parameters {
-        booleanParam(name: 'RUN_AWS', defaultValue: true, description: 'Run the AWS / Terraform / Kubernetes stages')
+    options {
+        disableConcurrentBuilds()
+        timeout(time: 40, unit: 'MINUTES')
+    }
+
+    triggers {
+        pollSCM('H/2 * * * *')
     }
 
     environment {
         IMAGE_NAME = 'youssefbenkadria/student-management'
         SONAR_URL  = 'http://localhost:9000'
+        KUBECONFIG = 'C:\\Users\\msi\\.kube\\config'
+        KUBECTL    = 'C:\\Tools\\kubectl.exe --context docker-desktop'
     }
 
     stages {
@@ -85,40 +76,19 @@ pipeline {
             }
         }
 
-        stage('Test AWS Credentials') {
-            when { expression { params.RUN_AWS } }
+        stage('CHECK KUBERNETES') {
             steps {
-                withAws { bat 'aws sts get-caller-identity' }
+                bat '%KUBECTL% get nodes'
             }
         }
 
-        stage('SETUP TERRAFORM') {
-            when { expression { params.RUN_AWS } }
+        stage('DEPLOY TO KUBERNETES') {
             steps {
-                withAws {
-                    dir('terraform') {
-                        bat 'terraform init -input=false'
-                        bat 'terraform apply -auto-approve -input=false'
-                    }
-                }
-            }
-        }
-
-        stage('UPDATE KUBECONFIG') {
-            when { expression { params.RUN_AWS } }
-            steps {
-                withAws { bat 'aws eks update-kubeconfig --region us-west-2 --name student-cluster' }
-            }
-        }
-
-        stage('DEPLOY TO AWS KUBERNETES') {
-            when { expression { params.RUN_AWS } }
-            steps {
-                withAws {
-                    bat 'kubectl apply -f k8s/'
-                    bat 'kubectl rollout restart deployment/student-management'
-                    bat 'kubectl rollout status deployment/student-management --timeout=300s'
-                }
+                bat '%KUBECTL% apply -f k8s/'
+                bat '%KUBECTL% rollout restart deployment/student-management'
+                bat '%KUBECTL% rollout status deployment/student-management --timeout=300s'
+                bat '%KUBECTL% get pods'
+                bat '%KUBECTL% get svc'
             }
         }
     }
