@@ -24,6 +24,7 @@ data "aws_subnets" "default" {
     name   = "vpc-id"
     values = [data.aws_vpc.default.id]
   }
+
   filter {
     name   = "availability-zone"
     values = ["us-west-2a", "us-west-2b"]
@@ -42,7 +43,8 @@ resource "aws_eks_cluster" "main" {
   role_arn = data.aws_iam_role.lab.arn
 
   access_config {
-    authentication_mode = "API_AND_CONFIG_MAP"
+    authentication_mode                         = "API_AND_CONFIG_MAP"
+    bootstrap_cluster_creator_admin_permissions = true
   }
 
   vpc_config {
@@ -67,6 +69,6 @@ resource "aws_eks_node_group" "main" {
   }
 
   timeouts {
-    create = "15m"
+    create = "20m"
   }
 }
